@@ -625,11 +625,12 @@ namespace DesktopTreeWidget
             ddEffect.AddItem("snow", "눈 내리기");
             ddEffect.AddItem("cherry", "벚꽃 비");
             ddEffect.AddItem("bubble", "비누방울");
+            ddEffect.AddItem("meteor", "유성우");
             ddEffect.SelectedChanged += (s, e) => { ownerTree.SetEffectStyle(ddEffect.SelectedKey); };
             this.Controls.Add(ddEffect);
 
             // 2x3 골드 토글 스위치 영역
-            AddToggleRow("배경 효과", "눈 · 벚꽃 비 · 비누방울 효과를 표시합니다", 22, 242, out tglSnow);
+            AddToggleRow("배경 효과", "눈 · 벚꽃 비 · 비누방울 · 유성우 효과를 표시합니다", 22, 242, out tglSnow);
             tglSnow.CheckedChanged += (s, e) => { ownerTree.SetSnowEnabled(tglSnow.Checked); };
 
             AddToggleRow("트리 위 눈 쌓임", "가지와 소품·곤돌라 위에 눈이 소복이 얹힙니다", 296, 242, out tglTreeSnow);
@@ -901,7 +902,7 @@ namespace DesktopTreeWidget
 
     public class TreeWidgetForm : Form
     {
-        public const string APP_VERSION = "2.0.0";
+        public const string APP_VERSION = "2.1.0";
         private const string UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/kkukku00/desktop-widget/main/version.json";
         private const string DEFAULT_DOWNLOAD_URL = "https://raw.githubusercontent.com/kkukku00/desktop-widget/main/DesktopTree_v2_Installer.bat";
 
@@ -1515,6 +1516,26 @@ namespace DesktopTreeWidget
                         }
                     }
                 }
+                else if (currentEffectStyle == "meteor")
+                {
+                    // 유성우: 오른쪽 위에서 왼쪽 아래로 시원하게 떨어지는 별똥별
+                    float sp = 2.6f + snowflakes[i].SpeedY * 2.8f;
+                    snowflakes[i].X -= sp * 1.18f;
+                    snowflakes[i].Y += sp * 0.82f;
+                    if (snowflakes[i].Y > BASE_H + 30f || snowflakes[i].X < -45f)
+                    {
+                        if (random.NextDouble() < 0.65)
+                        {
+                            snowflakes[i].X = (float)(80 + random.NextDouble() * (BASE_W + 90));
+                            snowflakes[i].Y = (float)(-20 - random.NextDouble() * 110);
+                        }
+                        else
+                        {
+                            snowflakes[i].X = (float)(BASE_W + 15 + random.NextDouble() * 90);
+                            snowflakes[i].Y = (float)(random.NextDouble() * (BASE_H * 0.55));
+                        }
+                    }
+                }
                 else
                 {
                     snowflakes[i].Y += snowflakes[i].SpeedY;
@@ -1545,7 +1566,7 @@ namespace DesktopTreeWidget
                         if (k == "object" && (v == "tree" || v == "ferris")) currentObjectType = v;
                         else if (k == "theme" && themes.ContainsKey(v)) currentThemeKey = v;
                         else if (k == "light" && IsValidLightStyle(v)) currentLightStyle = v;
-                        else if (k == "effect" && (v == "snow" || v == "cherry" || v == "bubble")) currentEffectStyle = v;
+                        else if (k == "effect" && (v == "snow" || v == "cherry" || v == "bubble" || v == "meteor")) currentEffectStyle = v;
                         else if (k == "snow" && bool.TryParse(v, out b)) snowEnabled = b;
                         else if (k == "treeSnow" && bool.TryParse(v, out b)) treeSnowEnabled = b;
                         else if (k == "rotate" && bool.TryParse(v, out b)) rotateEnabled = b;
@@ -1688,7 +1709,7 @@ namespace DesktopTreeWidget
 
         public void SetEffectStyle(string effect)
         {
-            if (effect != "snow" && effect != "cherry" && effect != "bubble") return;
+            if (effect != "snow" && effect != "cherry" && effect != "bubble" && effect != "meteor") return;
             currentEffectStyle = effect;
             ScheduleSave();
         }
@@ -3523,11 +3544,27 @@ namespace DesktopTreeWidget
             int activeCount = Math.Max(4, (int)Math.Round(snowflakes.Length * snowAmount));
             if (currentEffectStyle == "bubble") activeCount = Math.Max(4, (int)Math.Round(activeCount * 0.52f));
             else if (currentEffectStyle == "cherry") activeCount = Math.Max(4, (int)Math.Round(activeCount * 0.78f));
+            else if (currentEffectStyle == "meteor") activeCount = Math.Max(3, (int)Math.Round(activeCount * 0.24f));
+
+            // 유성우 배경용 미세 반짝임 별빛
+            if (currentEffectStyle == "meteor")
+            {
+                for (int si = 0; si < 18; si++)
+                {
+                    float sx = 24f + ((si * 67 + 19) % (BASE_W - 48));
+                    float sy = 18f + ((si * 43 + 11) % 210);
+                    double tw = 0.25 + 0.75 * Math.Pow(0.5 + 0.5 * Math.Sin(animPhase * (1.2 + (si % 4) * 0.35) + si * 1.7), 2.0);
+                    int sa = (int)(tw * 165 * Math.Min(1.2f, lightBrightness));
+                    if (sa < 12) continue;
+                    using (SolidBrush sb = new SolidBrush(Color.FromArgb(Math.Min(255, sa), 235, 245, 255)))
+                        g.FillEllipse(sb, sx - 1.0f, sy - 1.0f, 2.0f, 2.0f);
+                }
+            }
 
             for (int i = 0; i < activeCount; i++)
             {
                 Snowflake s = snowflakes[i];
-                float drawX = s.X + (float)Math.Sin(animPhase * s.SwayFreq + s.Phase) * s.SwayAmp;
+                float drawX = (currentEffectStyle == "meteor") ? s.X : (s.X + (float)Math.Sin(animPhase * s.SwayFreq + s.Phase) * s.SwayAmp);
                 float drawY = s.Y;
 
                 float edgeFade = 1.0f;
@@ -3537,7 +3574,37 @@ namespace DesktopTreeWidget
                 if (drawX > BASE_W - 24f) edgeFade = Math.Min(edgeFade, (BASE_W - drawX) / 24f);
                 if (edgeFade <= 0.03f) continue;
 
-                if (currentEffectStyle == "cherry")
+                if (currentEffectStyle == "meteor")
+                {
+                    // 유성우: 꼬리가 길게 뻗는 빛나는 별똥별 + 십자 별빛 플레어
+                    float len = 24f + s.R * 13f;
+                    float tailX = drawX + len * 0.82f;
+                    float tailY = drawY - len * 0.57f;
+                    float vis = s.Alpha * edgeFade;
+                    int headA = Math.Min(255, (int)(vis * 245));
+                    if (headA <= 10) continue;
+
+                    Color tailCol = (i % 3 == 0) ? Color.FromArgb(headA, 255, 232, 178) : Color.FromArgb(headA, 198, 228, 255);
+                    using (LinearGradientBrush tb = new LinearGradientBrush(
+                        new PointF(drawX, drawY), new PointF(tailX, tailY),
+                        tailCol, Color.FromArgb(0, tailCol.R, tailCol.G, tailCol.B)))
+                    using (Pen tailP = new Pen(tb, 1.35f + s.R * 0.35f))
+                    {
+                        tailP.StartCap = LineCap.Round; tailP.EndCap = LineCap.Round;
+                        g.DrawLine(tailP, drawX, drawY, tailX, tailY);
+                    }
+                    float hr = 2.6f + s.R * 0.7f;
+                    using (SolidBrush halo = new SolidBrush(Color.FromArgb(headA / 3, tailCol.R, tailCol.G, tailCol.B)))
+                    using (SolidBrush core = new SolidBrush(Color.FromArgb(headA, 255, 255, 255)))
+                    using (Pen flare = new Pen(Color.FromArgb((int)(headA * 0.75f), 255, 255, 255), 0.8f))
+                    {
+                        g.FillEllipse(halo, drawX - hr, drawY - hr, hr * 2f, hr * 2f);
+                        g.FillEllipse(core, drawX - 1.5f, drawY - 1.5f, 3.0f, 3.0f);
+                        g.DrawLine(flare, drawX - 4.8f, drawY, drawX + 4.8f, drawY);
+                        g.DrawLine(flare, drawX, drawY - 4.8f, drawX, drawY + 4.8f);
+                    }
+                }
+                else if (currentEffectStyle == "cherry")
                 {
                     // 벚꽃 비: 3D 팔랑이며 떨어지는 연분홍 꽃잎
                     int a = (int)(s.Alpha * edgeFade * 235);
